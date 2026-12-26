@@ -1,0 +1,16 @@
+"""The matched points of an area drawn on a photo, coloured by where they lie next to a run's surface: green = on it (within --tol cm),
+red = in front of it / outside (a piece of ship is missing), blue = inside the solid (closed or too thick).
+usage (PYTHONPATH=.): python analysis/ship_points_on_photo.py <out.jpg> <run folder> <photo[,photo..]> --box x0,x1,y0,y1,z0,z1 [--tol 10] [--w 1100] [--points folder] [--every 1]"""
+import argparse, sys
+from pathlib import Path
+import cv2, numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent)); sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tools_ship_points as SP  # noqa: E402
+from ship_edges import Outer  # noqa: E402
+ap = argparse.ArgumentParser(); ap.add_argument("out"); ap.add_argument("run"); ap.add_argument("photos"); ap.add_argument("--box", required=True); ap.add_argument("--tol", type=float, default=10); ap.add_argument("--w", type=int, default=1100); ap.add_argument("--points", default="work-rs-data2/ship-points/p5"); ap.add_argument("--sd", type=float, default=.07); ap.add_argument("--pad", type=float, default=.12); ap.add_argument("--plain", action="store_true", help="the cut photo without points next to it"); o = ap.parse_args()
+b = np.array([float(v) for v in o.box.split(",")]).reshape(3, 2); z = np.load(Path(o.points) / "points.npz"); X, sd, op, oc, uv = z["X"].astype(float), z["sd"].max(1), z["op"], z["oc"], z["ouv"]; k = ((X >= b[:, 0]) & (X <= b[:, 1])).all(1) & (sd < o.sd); ids = np.flatnonzero(k); d = np.full(len(X), np.nan); d[ids] = np.asarray(Outer(o.run).sdf(X[ids])).reshape(-1); cams = SP.cameras(); T = []
+for n in o.photos.split(","):
+    i = next(j for j, c in enumerate(cams) if c["name"].casefold().startswith(n.casefold())); c = cams[i]; im = cv2.imdecode(np.fromfile(str(SP.BA / "dense/images" / c["name"]), np.uint8), 1); P = np.array([[x, y, q] for x in b[0] for y in b[1] for q in b[2]]) @ np.asarray(c["R"]).T + np.asarray(c["t"]); u = np.c_[c["fx"] * P[:, 0] / P[:, 2] + c["cx"], c["fy"] * P[:, 1] / P[:, 2] + c["cy"]]; lo, hi = u.min(0), u.max(0); pad = o.pad * (hi - lo); x0, y0 = np.maximum(lo - pad, 0).astype(int); x1, y1 = np.minimum(hi + pad, (c["w"], c["h"])).astype(int); s = o.w / (x1 - x0); a = cv2.resize(im[y0:y1, x0:x1], None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC); p = a.copy(); q = (oc == i) & k[op]
+    for (x, y), e in sorted(zip(uv[q].tolist(), d[op[q]].tolist()), key=lambda t: abs(t[1])): col = (80, 220, 80) if abs(e) * 100 < o.tol else ((60, 60, 255) if e > 0 else (255, 120, 40)); cv2.circle(p, (int((x - x0) * s), int((y - y0) * s)), 4, (0, 0, 0), -1); cv2.circle(p, (int((x - x0) * s), int((y - y0) * s)), 3, col, -1)
+    e = d[op[q]] * 100; cv2.putText(p, f"{c['name'][:34].encode('ascii', 'replace').decode()}: {int(q.sum())} points, red {int((e > o.tol).sum())} blue {int((e < -o.tol).sum())}", (8, 22), 0, .6, (0, 0, 0), 4); cv2.putText(p, f"{c['name'][:34].encode('ascii', 'replace').decode()}: {int(q.sum())} points, red {int((e > o.tol).sum())} blue {int((e < -o.tol).sum())}", (8, 22), 0, .6, (255, 255, 255), 1); T.append(np.hstack([a, p]) if o.plain else p)
+W = max(t.shape[1] for t in T); cv2.imwrite(o.out, np.vstack([cv2.copyMakeBorder(t, 0, 6, 0, W - t.shape[1], cv2.BORDER_CONSTANT) for t in T]), [cv2.IMWRITE_JPEG_QUALITY, 90]); print(o.out, [t.shape for t in T])

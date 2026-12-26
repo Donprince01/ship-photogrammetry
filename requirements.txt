@@ -1,0 +1,5 @@
+yt-dlp
+opencv-python
+numpy
+ultralytics
+# torch with CUDA: install separately, see README

@@ -1,0 +1,25 @@
+# Code-only repository: photos, masks, meshes, textures, point clouds, checkpoints and run outputs stay local.
+*
+!*/
+!*.py
+!*.sh
+!*.cmd
+!*.bat
+!*.ps1
+!*.md
+!requirements.txt
+!.gitignore
+
+# environments and third-party code
+.venv/
+ms_pylib/
+tools/
+__pycache__/
+.claude/
+
+# files generated per run (COLMAP scripts, Rhino import scripts, section dumps)
+work-c2-dense/
+work-rs-data2/control-mesh*/dense/
+work-rs-data2/shipsdf/run*/rhino/
+work-rs-data2/shipsdf/run*/sections/
+work-rs-data2/shipsdf/run*/sections_v2/
